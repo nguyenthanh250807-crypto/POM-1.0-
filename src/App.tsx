@@ -743,7 +743,9 @@ export default function App() {
               const count =
                 st === 3
                   ? STATION3_CASES.length
-                  : allCases.filter((c) => c.station === st).length;
+                  : st === 1 && !import.meta.env.DEV
+                    ? allCases.filter((c) => c.station === 1 && c.isPool16).length
+                    : allCases.filter((c) => c.station === st).length;
               const active = selectedStation === st;
               return (
                 <button
@@ -1351,8 +1353,8 @@ export default function App() {
                       })}
                     </div>
 
-                    {/* 4 tình huống ghép 2 triệu chứng tham khảo thêm */}
-                    {legacyStation1Cases.length > 0 ? (
+                    {/* 4 tình huống ghép 2 triệu chứng tham khảo thêm (chỉ hiện khi chạy local) */}
+                    {import.meta.env.DEV && legacyStation1Cases.length > 0 ? (
                       <section className="rounded-2xl border border-slate-800 bg-[#0f1623]/70">
                         <button
                           type="button"
