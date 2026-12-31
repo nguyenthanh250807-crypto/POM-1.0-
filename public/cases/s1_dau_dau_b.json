@@ -447,7 +447,10 @@
             "công việc của bà",
             "công việc của em",
             "công việc của bạn",
-            "làm công việc"
+            "làm công việc",
+            "đang làm gì",
+            "hiện đang làm gì",
+            "hiện tại đang làm gì"
           ]
         }
       ],
@@ -1511,7 +1514,12 @@
             "trước giờ từng",
             "từ trước tới giờ",
             "bị kiểu này",
-            "có bệnh gì không"
+            "có bệnh gì không",
+            "tăng huyết áp",
+            "huyết áp cao",
+            "tiểu đường",
+            "đái tháo đường",
+            "bệnh tim mạch"
           ]
         }
       ],
@@ -1607,7 +1615,10 @@
             "ghi nhận lại",
             "tóm lại",
             "chốt lại là",
-            "tóm tắt lại"
+            "tóm tắt lại",
+            "sang giường thăm khám",
+            "sang giường để anh thăm khám",
+            "mời sang giường"
           ]
         },
         {

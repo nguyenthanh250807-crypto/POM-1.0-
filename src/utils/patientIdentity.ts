@@ -117,9 +117,17 @@ const SKIP_SCRATCHPAD_IDS = new Set([
 ]);
 
 function classifyGroup(factId: string): AutoScratchpadGroup {
-  if (factId.startsWith('b3')) return 'hanh_chinh';
-  if (factId === 'b4_ly_do') return 'ly_do';
-  if (factId.startsWith('tc1_') || factId.startsWith('tc2_')) return 'trieu_chung';
+  if (factId.startsWith('b3') || factId === 's2_xac_nhan_tt') return 'hanh_chinh';
+  if (factId === 'b4_ly_do' || factId === 's2_nhac_trieu_chung_cls') return 'ly_do';
+  if (
+    factId.startsWith('tc1_') ||
+    factId.startsWith('tc2_') ||
+    factId === 's2_thong_bao_chan_doan' ||
+    factId === 's2_huong_dieu_tri' ||
+    factId === 's2_kien_thuc_benh'
+  ) {
+    return 'trieu_chung';
+  }
   if (factId.startsWith('tiensu_')) return 'tien_su';
   return 'khac';
 }

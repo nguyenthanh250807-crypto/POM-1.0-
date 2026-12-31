@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
   BookOpen,
   ChevronDown,
@@ -42,6 +41,11 @@ import {
 } from './utils/patientState';
 import { RoleplayWorkspace } from './components/RoleplayWorkspace';
 import { SampleScriptModal } from './components/SampleScriptModal';
+import { Station2StudyModal } from './components/Station2StudyModal';
+import { Station3SampleModal } from './components/Station3SampleModal';
+import { Station3Workspace } from './components/Station3Workspace';
+import { STATION2_STUDY_FEEDS } from './data/station2StudyFeed';
+import { STATION3_CASES, type Station3Case } from './data/station3Cases';
 import { StationChecklistPanel } from './components/StationChecklistPanel';
 import { TranscriptReviewModal } from './components/TranscriptReviewModal';
 import { WeakSpotsSummaryCard } from './components/WeakSpotsSummaryCard';
@@ -100,6 +104,14 @@ export default function App() {
   const [builtinCases, setBuiltinCases] = useState<OsceCase[]>([]);
   const [selectedStation, setSelectedStation] = useState<StationNumber>(1);
   const [station1Tab, setStation1Tab] = useState<'study' | 'exam'>('study');
+  const [station2Tab, setStation2Tab] = useState<'study' | 'exam'>('study');
+  const [station3Tab, setStation3Tab] = useState<'study' | 'exam'>('study');
+  const [s2StudyCase, setS2StudyCase] = useState<OsceCase | null>(null);
+  const [lastS2ExamId, setLastS2ExamId] = useState<string | null>(null);
+  const [activeStation3Case, setActiveStation3Case] = useState<Station3Case | null>(null);
+  const [activeStation3Mode, setActiveStation3Mode] = useState<SessionMode>('study');
+  const [s3SampleCase, setS3SampleCase] = useState<Station3Case | null>(null);
+  const [lastS3ExamId, setLastS3ExamId] = useState<string | null>(null);
   const [selectedSymptom, setSelectedSymptom] = useState<SymptomKey>('dau_dau');
   const [showLegacyDualCases, setShowLegacyDualCases] = useState(false);
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
@@ -224,6 +236,11 @@ export default function App() {
     [allCases],
   );
 
+  const station2PoolCases = useMemo(
+    () => allCases.filter((c) => c.station === 2 && c.isStation2Pool === true),
+    [allCases],
+  );
+
   const selectedSymptomCases = useMemo(
     () =>
       pool16Cases
@@ -291,6 +308,21 @@ export default function App() {
     setLastExamCaseId(chosen.caseId);
     startCaseSession(chosen, 'exam');
   }, [pool16Cases, lastExamCaseId, startCaseSession]);
+
+  const startRandomStation2Exam = useCallback(() => {
+    const pool = station2PoolCases.length > 0 ? station2PoolCases : allCases.filter((c) => c.station === 2);
+    if (pool.length === 0) {
+      setNotice({ kind: 'err', text: 'Chưa nạp được 5 tình huống Trạm 2.' });
+      return;
+    }
+    const candidates =
+      pool.length > 1 && lastS2ExamId
+        ? pool.filter((c) => c.caseId !== lastS2ExamId)
+        : pool;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    setLastS2ExamId(chosen.caseId);
+    startCaseSession(chosen, 'exam');
+  }, [station2PoolCases, allCases, lastS2ExamId, startCaseSession]);
 
   const handleStartCircuit = useCallback(
     (plan: CircuitPlan) => {
@@ -621,31 +653,46 @@ export default function App() {
       {/* Header */}
       <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0f1623] px-3 py-1.5">
         <div className="flex min-w-0 items-center gap-2">
-          {activeCase ? (
+          {activeCase || activeStation3Case ? (
             <button
               type="button"
               onClick={() => {
                 setActiveCaseId(null);
                 setEngineState(null);
+                setActiveStation3Case(null);
+                setReviewOpen(false);
+                setFreeContinueMode(false);
               }}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0b0f17] px-2 py-1 text-xs font-medium text-slate-200 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Thư viện ca</span>
+              <span className="hidden sm:inline">Trang chủ</span>
             </button>
-          ) : (
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              setActiveCaseId(null);
+              setEngineState(null);
+              setActiveStation3Case(null);
+              setReviewOpen(false);
+              setFreeContinueMode(false);
+            }}
+            title="Về trang chủ & thoát trạm hiện tại"
+            className="flex min-w-0 items-center gap-2 rounded-lg text-left transition hover:opacity-85"
+          >
             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#7DD1FF]/15 text-[#7DD1FF] ring-1 ring-[#7DD1FF]/40">
               <Stethoscope className="h-4 w-4" />
             </div>
-          )}
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-bold tracking-tight text-slate-100">
-              POM 1 OSCE
-            </h1>
-            <p className="hidden truncate text-[10px] text-slate-400 sm:block">
-              Chạy trạm giao tiếp 2 chiều BS ↔ BN · Chỉ gõ tự do · 06:00
-            </p>
-          </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-bold tracking-tight text-slate-100">
+                POM 1 OSCE
+              </h1>
+              <p className="hidden truncate text-[10px] text-slate-400 sm:block">
+                Chạy trạm giao tiếp 2 chiều BS ↔ BN · Chỉ gõ tự do · 06:00
+              </p>
+            </div>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -698,11 +745,14 @@ export default function App() {
       ) : null}
 
       {/* Station tabs bar (shown in library view) */}
-      {!activeCase ? (
+      {!activeCase && !activeStation3Case ? (
         <nav className="no-scrollbar flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-slate-800 bg-[#0f1623]/70 px-3 py-1.5">
           <div className="flex shrink-0 items-center gap-1.5">
             {([1, 2, 3] as StationNumber[]).map((st) => {
-              const count = allCases.filter((c) => c.station === st).length;
+              const count =
+                st === 3
+                  ? STATION3_CASES.length
+                  : allCases.filter((c) => c.station === st).length;
               const active = selectedStation === st;
               return (
                 <button
@@ -723,20 +773,22 @@ export default function App() {
               );
             })}
           </div>
-
-          <button
-            type="button"
-            onClick={() => handleDownloadTemplate(selectedStation)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-[#0b0f17] px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>Tải khuôn mẫu Trạm {selectedStation}</span>
-          </button>
         </nav>
       ) : null}
 
       {/* Main Content */}
-      {activeCase && engineState ? (
+      {activeStation3Case ? (
+        <main className="min-h-0 flex-1 overflow-hidden">
+          <Station3Workspace
+            caseItem={activeStation3Case}
+            mode={activeStation3Mode}
+            showTimer={store.rubricConfig.showTimer === true}
+            hintsEnabled={store.rubricConfig.hintsEnabled}
+            deductTimeOnReply={store.rubricConfig.deductTimeOnPatientReply !== false}
+            onExit={() => setActiveStation3Case(null)}
+          />
+        </main>
+      ) : activeCase && engineState ? (
         <section
           ref={stageRef}
           className={`relative flex min-h-0 flex-1 overflow-hidden ${
@@ -778,8 +830,8 @@ export default function App() {
                         engineState.patientMood.scoreDelta10,
                       ).finalScore10,
                     )}/10đ`
-                  : activeSessionMode === 'exam'
-                    ? 'Trạm 1 · Thi ẩn danh'
+                    : activeSessionMode === 'exam'
+                    ? `Trạm ${activeCase.station} · Thi ngẫu nhiên`
                     : `Trạm ${activeCase.station} · Phần học`
               }
               onChangeDockMode={panelLayout.setDockMode}
@@ -836,19 +888,9 @@ export default function App() {
                   <p className="mt-1 text-xs text-slate-400">{stationMeta.description}</p>
                 </div>
                 <span className="rounded-full border border-[#7DD1FF]/35 bg-[#7DD1FF]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#7DD1FF]">
-                  06:00 · Đồng hồ: {store.rubricConfig.showTimer ? 'HIỆN' : 'ẨN'} · BN trả lời: {store.rubricConfig.deductTimeOnPatientReply !== false ? '-5→10s' : '0s'}
+                  06:00 · Đồng hồ: {store.rubricConfig.showTimer ? 'HIỆN' : 'ẨN'} · BN trả lời: {store.rubricConfig.deductTimeOnPatientReply !== false ? 'theo mục' : '0s'} · GK: 0s
                 </span>
               </div>
-
-              {selectedStation === 3 ? (
-                <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-950/30 p-3 text-xs text-amber-100">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                  <div>
-                    <strong>[Không có thông tin trong tài liệu / Chưa đủ dữ liệu xác thực]</strong>{' '}
-                    — Vui lòng cung cấp yêu cầu và bảng kiểm Trạm 3 để nạp đúng dữ liệu.
-                  </div>
-                </div>
-              ) : null}
             </div>
 
             {/* Global Settings for ALL 3 Stations (set BEFORE entering a station) */}
@@ -955,7 +997,7 @@ export default function App() {
                   <label className="flex cursor-pointer items-center justify-between gap-2 text-slate-200">
                     <span className="inline-flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
-                      BN trả lời trừ 5–10 giây
+                      BN trả lời trừ giây theo phần khai thác (GK: 0s)
                     </span>
                     <input
                       type="checkbox"
@@ -1143,7 +1185,7 @@ export default function App() {
                           }`}
                         >
                           <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                          BN trả lời -5→10s:{' '}
+                          BN trả lời theo mục:{' '}
                           {store.rubricConfig.deductTimeOnPatientReply !== false ? 'BẬT' : 'TẮT'}
                         </button>
                       </div>
@@ -1383,6 +1425,299 @@ export default function App() {
                         ) : null}
                       </section>
                     ) : null}
+                  </div>
+                )}
+              </div>
+            ) : selectedStation === 2 ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-800 bg-[#0f1623] p-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setStation2Tab('study')}
+                    className={`flex flex-col items-center justify-center rounded-xl px-3 py-2.5 text-center transition ${
+                      station2Tab === 'study'
+                        ? 'bg-[#7DD1FF]/20 text-[#7DD1FF] ring-1 ring-[#7DD1FF]/60'
+                        : 'text-slate-300 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span className="text-xs font-bold sm:text-sm">Phần học</span>
+                    <span className="text-[10px] opacity-80">
+                      5 ca chính thức (TH2, TH4, TH5, TH7, TH10) · Hồ sơ &amp; Kịch bản mẫu
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStation2Tab('exam')}
+                    className={`flex flex-col items-center justify-center rounded-xl px-3 py-2.5 text-center transition ${
+                      station2Tab === 'exam'
+                        ? 'bg-violet-500/25 text-violet-200 ring-1 ring-violet-400/60'
+                        : 'text-slate-300 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold sm:text-sm">
+                      <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Phần thi
+                    </span>
+                    <span className="text-[10px] opacity-80">
+                      Bốc ngẫu nhiên 1 / {station2PoolCases.length || stationCases.length} tình huống
+                    </span>
+                  </button>
+                </div>
+
+                {station2Tab === 'exam' ? (
+                  <section className="rounded-2xl border border-violet-400/40 bg-gradient-to-br from-violet-950/35 to-[#0f1623] p-5">
+                    <div className="mx-auto max-w-xl space-y-4 text-center">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/40 bg-violet-500/15 px-3 py-1 text-[11px] font-semibold text-violet-200">
+                        <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                        Chế độ thi thực tế · {station2PoolCases.length} ca thi chính thức
+                      </span>
+                      <h3 className="text-lg font-bold text-slate-100">
+                        Trạm 2 · Thi ngẫu nhiên (Cung cấp thông tin)
+                      </h3>
+                      <p className="text-xs leading-relaxed text-slate-300">
+                        Hệ thống bốc ngẫu nhiên <strong>1 trong 5 tình huống thi chính thức</strong> (TH2, TH4, TH5, TH7, TH10). Vào phòng thi bạn đọc tình huống đề bài, giao tiếp tự do giải thích kết quả, xử lý câu hỏi xoáy &amp; 2 câu phát sinh của người bệnh (trọng số <strong>x2</strong>), kiểm tra <strong>Teach-back</strong> và kết thúc đúng hướng xử trí trong <strong>06:00</strong>.
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleRubricConfigChange({
+                              ...store.rubricConfig,
+                              showTimer: !store.rubricConfig.showTimer,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                            store.rubricConfig.showTimer
+                              ? 'border-[#7DD1FF]/55 bg-[#7DD1FF]/15 text-[#7DD1FF]'
+                              : 'border-slate-700 bg-[#0b0f17] text-slate-200 hover:border-slate-500'
+                          }`}
+                        >
+                          {store.rubricConfig.showTimer ? (
+                            <>
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              Hiện đồng hồ: ĐANG BẬT
+                            </>
+                          ) : (
+                            <>
+                              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                              Ẩn đồng hồ (thi thực tế): MẶC ĐỊNH
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleRubricConfigChange({
+                              ...store.rubricConfig,
+                              deductTimeOnPatientReply:
+                                store.rubricConfig.deductTimeOnPatientReply === false,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                            store.rubricConfig.deductTimeOnPatientReply !== false
+                              ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
+                              : 'border-slate-700 bg-[#0b0f17] text-slate-400'
+                          }`}
+                        >
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                          BN trả lời theo mục:{' '}
+                          {store.rubricConfig.deductTimeOnPatientReply !== false ? 'BẬT' : 'TẮT'}
+                        </button>
+                      </div>
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={startRandomStation2Exam}
+                          disabled={station2PoolCases.length === 0 && stationCases.length === 0}
+                          className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-violet-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-violet-300 disabled:opacity-45"
+                        >
+                          <Shuffle className="h-4 w-4" aria-hidden="true" />
+                          Bắt đầu thi ngẫu nhiên (1/{station2PoolCases.length || stationCases.length})
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {stationCases.map((c) => {
+                      const code = c.station2Code;
+                      const feed = code ? STATION2_STUDY_FEEDS[code] : null;
+                      const patientAskCount = c.facts.filter(
+                        (f) => (f.direction ?? 'doctor_asks') === 'patient_asks',
+                      ).length;
+                      return (
+                        <article
+                          key={c.caseId}
+                          className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-[#0f1623] p-4 transition hover:border-[#7DD1FF]/45"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {code ? (
+                                  <span className="rounded bg-[#7DD1FF]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#7DD1FF]">
+                                    {code}
+                                  </span>
+                                ) : null}
+                                <h3 className="text-sm font-semibold text-slate-100">
+                                  {c.title}
+                                </h3>
+                              </div>
+                              <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                                {formatClockSec(c.durationSec)}
+                              </span>
+                            </div>
+                            <p className="mt-1.5 text-xs text-slate-300">
+                              {feed ? feed.vitalMessage : c.patientProfile.personaNote}
+                            </p>
+                            <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+                              <span className="rounded-full border border-slate-700 bg-[#0b0f17] px-2 py-0.5 text-slate-300">
+                                {c.facts.length} mục bảng kiểm
+                              </span>
+                              {patientAskCount > 0 ? (
+                                <span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-violet-200">
+                                  Q&amp;A x2 ({patientAskCount} câu hỏi lại)
+                                </span>
+                              ) : null}
+                              <span className="rounded-full border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-amber-200">
+                                Bắt thuật ngữ &amp; lỗi kết thúc
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {c.isStation2Pool ? (
+                              <button
+                                type="button"
+                                onClick={() => setS2StudyCase(c)}
+                                title="Đọc hồ sơ kiến thức 8 thẻ & kịch bản mẫu 13 lượt trước khi vào học"
+                                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#7DD1FF]/45 bg-[#7DD1FF]/10 px-3 py-2 text-xs font-semibold text-[#7DD1FF] transition hover:bg-[#7DD1FF]/20"
+                              >
+                                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                                Hồ sơ &amp; Mẫu
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => startCaseSession(c, 'study')}
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#7DD1FF] px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-300"
+                            >
+                              <Play className="h-3.5 w-3.5" />
+                              Vào học
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : selectedStation === 3 ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-800 bg-[#0f1623] p-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setStation3Tab('study')}
+                    className={`flex flex-col items-center justify-center rounded-xl px-3 py-2.5 text-center transition ${
+                      station3Tab === 'study'
+                        ? 'bg-[#7DD1FF]/20 text-[#7DD1FF] ring-1 ring-[#7DD1FF]/60'
+                        : 'text-slate-300 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span className="text-xs font-bold sm:text-sm">Phần học</span>
+                    <span className="text-[10px] opacity-80">
+                      Ôn 19 TCN &amp; {STATION3_CASES.length} tình huống mới
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStation3Tab('exam')}
+                    className={`flex flex-col items-center justify-center rounded-xl px-3 py-2.5 text-center transition ${
+                      station3Tab === 'exam'
+                        ? 'bg-violet-500/25 text-violet-200 ring-1 ring-violet-400/60'
+                        : 'text-slate-300 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold sm:text-sm">
+                      <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Phần thi
+                    </span>
+                    <span className="text-[10px] opacity-80">
+                      Bốc ngẫu nhiên 1 / {STATION3_CASES.length} tình huống
+                    </span>
+                  </button>
+                </div>
+
+                {station3Tab === 'exam' ? (
+                  <section className="rounded-2xl border border-violet-400/40 bg-gradient-to-br from-violet-950/35 to-[#0f1623] p-5 text-center">
+                    <div className="mx-auto max-w-xl space-y-3">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/40 bg-violet-500/15 px-3 py-1 text-[11px] font-semibold text-violet-200">
+                        <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                        Thi ngẫu nhiên · 1 / {STATION3_CASES.length} tình huống
+                      </span>
+                      <h3 className="text-lg font-bold text-slate-100">
+                        Trạm 3 · Thi thực tế
+                      </h3>
+                      <p className="text-xs leading-relaxed text-slate-300">
+                        Hệ thống bốc ngẫu nhiên <strong>1 trong {STATION3_CASES.length} tình huống</strong>. Bạn đọc đoạn văn + câu hỏi và tự trình bày (không bắt buộc đúng thứ tự, nói nhầm có thể nói lại). Giám khảo theo dõi và tạo áp lực thời gian khi cần.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pool = STATION3_CASES.filter((c) => c.caseId !== lastS3ExamId);
+                          const pickPool = pool.length > 0 ? pool : STATION3_CASES;
+                          const picked = pickPool[Math.floor(Math.random() * pickPool.length)];
+                          setLastS3ExamId(picked.caseId);
+                          setActiveStation3Mode('exam');
+                          setActiveStation3Case(picked);
+                        }}
+                        className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl bg-violet-400 px-6 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:bg-violet-300"
+                      >
+                        <Shuffle className="h-4 w-4" aria-hidden="true" />
+                        Bắt đầu thi ngẫu nhiên (1/{STATION3_CASES.length})
+                      </button>
+                    </div>
+                  </section>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {STATION3_CASES.map((c) => (
+                      <article
+                        key={c.caseId}
+                        className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-[#0f1623] p-4 transition hover:border-[#7DD1FF]/45"
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="rounded bg-[#7DD1FF]/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#7DD1FF]">
+                              {c.code}
+                            </span>
+                            <span className="rounded-full border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-200">
+                              {c.frequencyLabel}
+                            </span>
+                          </div>
+                          <h4 className="mt-2 text-sm font-semibold text-slate-100">{c.title}</h4>
+                        </div>
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setS3SampleCase(c)}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-[#0b0f17] px-3 py-2 text-xs font-semibold text-slate-200 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
+                          >
+                            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                            Kịch bản mẫu
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveStation3Mode('study');
+                              setActiveStation3Case(c);
+                            }}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#7DD1FF] px-3 py-2 text-xs font-bold text-slate-950 hover:bg-sky-300"
+                          >
+                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                            Vào học
+                          </button>
+                        </div>
+                      </article>
+                    ))}
                   </div>
                 )}
               </div>
@@ -1649,6 +1984,25 @@ export default function App() {
           osceCase={sampleScriptCase}
           onClose={() => setSampleScriptCase(null)}
           onStartStudy={(c) => startCaseSession(c, 'study')}
+        />
+      ) : null}
+
+      {s2StudyCase ? (
+        <Station2StudyModal
+          osceCase={s2StudyCase}
+          onClose={() => setS2StudyCase(null)}
+          onStartStudy={(c) => startCaseSession(c, 'study')}
+        />
+      ) : null}
+
+      {s3SampleCase ? (
+        <Station3SampleModal
+          caseItem={s3SampleCase}
+          onClose={() => setS3SampleCase(null)}
+          onStartStudy={(c) => {
+            setActiveStation3Mode('study');
+            setActiveStation3Case(c);
+          }}
         />
       ) : null}
 

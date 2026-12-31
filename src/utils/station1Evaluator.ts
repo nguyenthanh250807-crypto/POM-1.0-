@@ -378,7 +378,7 @@ export function evaluateStation1Session(
 
   if (duplicateCount > 0) {
     improvements.push(
-      `[Giảm hỏi lặp (${duplicateCount} lượt)] Ghi nhanh các ý đã hỏi vào khung "Bản nháp" bên cạnh để không tốn thời gian hỏi lại (nhất là khi mỗi lượt BN trả lời trừ 5–10 giây).`,
+      `[Giảm hỏi lặp (${duplicateCount} lượt)] Ghi nhanh các ý đã hỏi vào khung "Bản nháp" bên cạnh (lỡ lặp 1 lần đầu không bị trừ, nhưng từ lần lặp thứ 2 trở đi sẽ bị trừ thời gian và điểm cảm xúc).`,
     );
   }
 

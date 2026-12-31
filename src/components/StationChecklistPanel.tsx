@@ -29,6 +29,7 @@ import {
   PATIENT_MOOD_META,
   scaleScoreTo10,
 } from '../utils/patientState';
+import { getStation2ThreeLevelLabel } from '../utils/station2Engine';
 import { ScratchpadPanel } from './ScratchpadPanel';
 
 export interface StationChecklistPanelProps {
@@ -445,6 +446,24 @@ export function StationChecklistPanel({
                           >
                             {item.required ? 'Bắt buộc' : 'Tùy chọn'}
                           </span>
+                          {osceCase.station === 2 ? (() => {
+                            const lvl = getStation2ThreeLevelLabel(
+                              item.outcome,
+                              item.awardedPoints,
+                              item.maxPoints,
+                            );
+                            const cls =
+                              lvl === 'Làm đạt'
+                                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+                                : lvl === 'Làm không đạt'
+                                  ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                                  : 'border-slate-600/60 bg-slate-800/80 text-slate-300';
+                            return (
+                              <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>
+                                {lvl}
+                              </span>
+                            );
+                          })() : null}
                         </div>
 
                         <span

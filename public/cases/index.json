@@ -1,7 +1,7 @@
 {
   "version": 1,
   "updatedAt": "2026-12-30",
-  "note": "Trạm 1 gồm ngân hàng 16 tình huống đơn triệu chứng (8 triệu chứng × 2 ca A/B khác biệt hoàn toàn về tuổi, giới, nghề nghiệp, địa chỉ, bệnh cảnh) cho Phần học & Phần thi ngẫu nhiên ẩn danh, cộng 4 tình huống ghép 2 triệu chứng tham khảo. Điểm số là quy ước luyện tập (bảng kiểm PDF 3 gốc chấm 3 mức định tính). Trạm 2 tạm giữ demo kỹ thuật. Trạm 3 chờ tài liệu.",
+  "note": "Trạm 1 gồm ngân hàng 16 tình huống (8 triệu chứng × 2 ca A/B) + 4 ca ghép 2 triệu chứng. Trạm 2 gồm 5 tình huống chính thức (TH2, TH4, TH5, TH7, TH10). Trạm 3 gồm 10 tình huống 19 Tính chuyên nghiệp.",
   "cases": [
     {
       "caseId": "s1_dau_dau_a",
@@ -84,8 +84,24 @@
       "file": "s1_sot_ho.json"
     },
     {
-      "caseId": "demo_s2_cung_cap",
-      "file": "demo_station2.json"
+      "caseId": "s2_th2_tieu_chay_nhi",
+      "file": "s2_th2_tieu_chay_nhi.json"
+    },
+    {
+      "caseId": "s2_th4_viem_phoi_thuy",
+      "file": "s2_th4_viem_phoi_thuy.json"
+    },
+    {
+      "caseId": "s2_th5_gay_cang_tay_can_lech",
+      "file": "s2_th5_gay_cang_tay_can_lech.json"
+    },
+    {
+      "caseId": "s2_th7_benh_lau",
+      "file": "s2_th7_benh_lau.json"
+    },
+    {
+      "caseId": "s2_th10_viem_ruot_thua_cap",
+      "file": "s2_th10_viem_ruot_thua_cap.json"
     }
   ]
 }

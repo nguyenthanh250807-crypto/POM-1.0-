@@ -8,6 +8,8 @@ import {
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   EyeOff,
@@ -165,6 +167,7 @@ export function RoleplayWorkspace({
   const [timeRemainingSec, setTimeRemainingSec] = useState<number>(safeDuration);
   const [isRunning, setIsRunning] = useState<boolean>(isExamMode && safeDuration > 0);
   const [draft, setDraft] = useState<string>('');
+  const [vignetteOpen, setVignetteOpen] = useState<boolean>(true);
   const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
   const [replyPenaltyToast, setReplyPenaltyToast] = useState<{ sec: number; seq: number } | null>(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>(
@@ -327,7 +330,9 @@ export function RoleplayWorkspace({
   );
 
   const displayTitle = isBlindHidden
-    ? 'Trạm 1 · Tình huống thi ẩn danh'
+    ? osceCase.station === 2
+      ? 'Trạm 2 · Tình huống thi ngẫu nhiên'
+      : 'Trạm 1 · Tình huống thi ẩn danh'
     : osceCase.title;
   const displayPatientName = useMemo(
     () =>
@@ -401,7 +406,7 @@ export function RoleplayWorkspace({
     };
     const result = processDoctorMessage(syncedState, trimmed, elapsedSec);
 
-    // Trừ 5–10 giây khi bệnh nhân trả lời (tùy độ dài câu trả lời).
+    // Trừ giây cố định theo phần khai thác khi bệnh nhân trả lời (giám khảo: 0s).
     // Cập nhật latestStateRef TRƯỚC khi setTimeRemainingSec để tránh race khi trừ chạm 0!
     latestStateRef.current = result.nextState;
     onEngineStateChange(result.nextState);
@@ -701,7 +706,7 @@ export function RoleplayWorkspace({
           ) : (
             <span className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-violet-400/35 bg-violet-500/10 px-2.5 py-1.5 text-[11px] font-medium text-violet-200">
               {deductTimeOnReply
-                ? 'BN trả lời: -5 đến -10s'
+                ? 'BN trả lời: trừ theo phần khai thác'
                 : 'Không trừ giây khi BN trả lời'}
             </span>
           )}
@@ -837,6 +842,31 @@ export function RoleplayWorkspace({
             </span>
           </div>
         ) : null}
+
+        {osceCase.station === 2 && osceCase.clinicalVignette ? (
+          <div className="mt-2 rounded-xl border border-amber-400/35 bg-amber-500/10">
+            <button
+              type="button"
+              onClick={() => setVignetteOpen((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs font-semibold text-amber-200 hover:text-amber-100"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Tình huống đề bài (Trạm 2 — bấm để ẩn/hiện)
+              </span>
+              {vignetteOpen ? (
+                <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+            </button>
+            {vignetteOpen ? (
+              <div className="max-h-36 overflow-y-auto border-t border-amber-400/20 px-3 py-2 text-xs leading-relaxed whitespace-pre-line text-slate-100">
+                {osceCase.clinicalVignette}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       {/* Vùng hội thoại gõ tự do */}
@@ -917,7 +947,10 @@ export function RoleplayWorkspace({
                     {!isDoctor &&
                     turn.replyTimeCostSec &&
                     (showTimer || isRevealed) ? (
-                      <span className="rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-amber-300/90 tabular-nums">
+                      <span
+                        title="Số giây cố định theo phần khai thác (không phụ thuộc độ dài câu thoại)"
+                        className="rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-amber-300/90 tabular-nums"
+                      >
                         -{turn.replyTimeCostSec}s
                       </span>
                     ) : null}
@@ -1031,7 +1064,7 @@ export function RoleplayWorkspace({
             </strong>{' '}
             · BN nói:{' '}
             <strong className="text-slate-200">
-              {deductTimeOnReply ? '-5→10s' : '0s'}
+              {deductTimeOnReply ? 'theo phần khai thác' : '0s'}
             </strong>
           </span>
           <span>

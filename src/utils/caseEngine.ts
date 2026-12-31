@@ -51,6 +51,12 @@ import {
   type RubricSummary,
   type RubricTurnOutcome,
 } from './rubricScorer';
+import {
+  createInitialStation2Runtime,
+  getStation2OpeningLine,
+  processStation2DoctorMessage,
+  type Station2RuntimeState,
+} from './station2Engine';
 
 export { DEFAULT_RUBRIC_CONFIG };
 
@@ -121,6 +127,8 @@ export interface CaseEngineState {
   lastSymptomTopic?: 'tc1' | 'tc2' | null;
   /** Trạng thái cảm xúc / hợp tác hiện tại của bệnh nhân */
   patientMood: PatientMoodSnapshot;
+  /** Trạng thái runtime riêng cho Trạm 2 (cung cấp thông tin) */
+  station2Runtime?: Station2RuntimeState;
 }
 
 export interface CreateCaseStateOptions {
@@ -140,15 +148,122 @@ export interface ProcessTurnResult {
   penalties: PenaltyEvent[];
   outOfScript: boolean;
   patientReply: string;
-  /** Số giây trừ thêm (5–10s) tỷ lệ theo độ dài câu trả lời của bệnh nhân ở lượt này */
+  /** Số giây trừ thêm cho lượt trả lời của bệnh nhân (cố định theo phần khai thác) */
   replyTimeCostSec: number;
   activePatientQuestionId: string | null;
   answeredPatientQuestionId: string | null;
 }
 
+/** Trần thời gian tối đa cho 1 lượt trả lời của bệnh nhân (giây — nhẹ nhàng, không làm hụt giờ oan) */
+export const MAX_PATIENT_REPLY_TIME_COST_SEC = 6;
+
 /**
- * Tính số giây trừ thêm (5–10 giây) mỗi khi bệnh nhân trả lời, dựa trên độ dài câu trả lời.
- * Câu ngắn (<= 45 ký tự) trừ 5s; câu dài (>= 245 ký tự) trừ 10s; nội suy tuyến tính ở giữa.
+ * Thời gian chuẩn (giây) cho từng mục khai thác ở Trạm 1 và Trạm 2.
+ * Mức nhẹ nhàng (1–3s/mục), nhất quán 100% theo phần khai thác — KHÔNG đổi theo độ dài biến thể ngẫu nhiên.
+ */
+export function getFactReplyTimeCostSec(factId: string): number {
+  const id = factId.trim().toLowerCase();
+  if (!id) return 0;
+
+  // --- Trạm 2: Cung cấp thông tin / trả kết quả ---
+  if (id.startsWith('s2_')) {
+    if (
+      id === 's2_chao_hoi' ||
+      id === 's2_xac_nhan_tt' ||
+      id === 's2_moi_hoi' ||
+      id === 's2_ket_thuc_dung'
+    ) {
+      return 1;
+    }
+    if (
+      id === 's2_thong_bao_chan_doan' ||
+      id === 's2_huong_dieu_tri' ||
+      id === 's2_kien_thuc_benh' ||
+      id === 's2_teach_back'
+    ) {
+      return 3;
+    }
+    // s2_ly_do_san_sang, s2_nhac_trieu_chung_cls, s2_dong_cam, s2_tom_tat, s2_twist_*, s2_dynamic_*
+    return 2;
+  }
+
+  // --- Trạm 1: Khai thác bệnh sử ---
+  // Chào hỏi, giới thiệu, xin phép, bảo mật & hành chính ngắn
+  if (
+    id.startsWith('b1') ||
+    id.startsWith('b2') ||
+    id.startsWith('b3')
+  ) {
+    return 1;
+  }
+  // Lý do vào viện, tóm tắt/CLS & BS trả lời câu BN hỏi lại
+  if (id.startsWith('b4') || id.startsWith('b_tom_tat') || id.includes('patient_ask')) {
+    return 2;
+  }
+  // Khai thác linh hoạt & tiền sử
+  if (id.startsWith('flex_') || id.startsWith('tiensu_')) {
+    return 3;
+  }
+  // Triệu chứng: thời gian / số lần / vị trí ngắn -> 2s; tính chất / mức độ / diễn tiến -> 3s
+  if (id.startsWith('tc1_') || id.startsWith('tc2_')) {
+    if (
+      id.includes('tinh_chat') ||
+      id.includes('muc_do') ||
+      id.includes('dien_tien')
+    ) {
+      return 3;
+    }
+    return 2;
+  }
+
+  // Fallback cố định cho các kịch bản demo cũ
+  return 2;
+}
+
+export interface ReplyTimeCostInput {
+  kind: 'matched' | 'duplicate' | 'out_of_script' | 'penalty' | 'partial' | 'meta';
+  matchedFactIds?: ReadonlyArray<string>;
+  hasPatientFollowUpQuestion?: boolean;
+  hasPenalty?: boolean;
+  /** Lần hỏi lặp thứ mấy trong phiên (1 = lần đầu miễn trừ 0s; >= 2 mới trừ 2s) */
+  duplicateOccurrence?: number;
+}
+
+/**
+ * Tính số giây trừ cho lượt trả lời của bệnh nhân dựa trên PHẦN KHAI THÁC (nhẹ, cố định, dễ học).
+ * - Lỡ hỏi lặp lần đầu (duplicateOccurrence <= 1): 0s (không trừ).
+ * - Từ lần lặp thứ 2 trở đi: trừ 2s.
+ * - Câu điều phối (meta): 0s; câu nói lửng (partial) / chưa khớp: 1s; vi phạm: 2s.
+ */
+export function computeStructuredReplyTimeCostSec(input: ReplyTimeCostInput): number {
+  let total = 0;
+  if (input.kind === 'matched') {
+    const uniqueIds = Array.from(new Set(input.matchedFactIds ?? []));
+    for (const id of uniqueIds) {
+      total += getFactReplyTimeCostSec(id);
+    }
+    if (total === 0) total = 1;
+    if (input.hasPenalty && total < 2) total = 2;
+  } else if (input.kind === 'penalty') {
+    total = 2;
+  } else if (input.kind === 'duplicate') {
+    total = (input.duplicateOccurrence ?? 1) <= 1 ? 0 : 2;
+  } else if (input.kind === 'meta') {
+    total = 0;
+  } else {
+    // 'partial' hoặc 'out_of_script'
+    total = 1;
+  }
+
+  if (input.hasPatientFollowUpQuestion) {
+    total += 2;
+  }
+  return Math.min(MAX_PATIENT_REPLY_TIME_COST_SEC, total);
+}
+
+/**
+ * @deprecated Dùng `computeStructuredReplyTimeCostSec` để trừ giây cố định theo phần khai thác.
+ * Giữ lại để tương thích ngược nếu còn nơi nào gọi trực tiếp.
  */
 export function computePatientReplyTimeCostSec(replyText: string): number {
   const cleanLen = replyText.trim().length;
@@ -574,9 +689,12 @@ export function createInitialCaseState(
   let turnSeq = 0;
 
   const includeOpeningTurn = options?.includeOpeningTurn ?? true;
+  const isStation2Official =
+    osceCase.station === 2 && osceCase.isStation2Pool === true;
   const rawOpening = osceCase.patientProfile.openingLine.trim();
-  const openingLine =
-    osceCase.isPool16 && rawOpening.length > 0
+  const openingLine = isStation2Official
+    ? getStation2OpeningLine(osceCase, sessionId)
+    : osceCase.isPool16 && rawOpening.length > 0
       ? getVariedOpeningLine(osceCase, sessionId, rawOpening)
       : rawOpening;
   if (includeOpeningTurn && openingLine.length > 0) {
@@ -591,7 +709,9 @@ export function createInitialCaseState(
   }
 
   const rubricState = createInitialRubricState(osceCase.facts);
-  const immediateTriggers = evaluatePatientTriggers(osceCase, rubricState, []);
+  const immediateTriggers = isStation2Official
+    ? []
+    : evaluatePatientTriggers(osceCase, rubricState, []);
   let activePatientQuestionId: string | null = null;
   let pendingPatientQuestionIds: string[] = [];
 
@@ -630,6 +750,9 @@ export function createInitialCaseState(
     activePatientQuestionId,
     lastSymptomTopic: null,
     patientMood: getInitialPatientMood(osceCase),
+    ...(isStation2Official
+      ? { station2Runtime: createInitialStation2Runtime(osceCase) }
+      : {}),
   };
 }
 
@@ -647,6 +770,9 @@ export function processDoctorMessage(
   elapsedSec: number,
   timestampIso?: string,
 ): ProcessTurnResult {
+  if (state.osceCase.station === 2 && state.osceCase.isStation2Pool === true) {
+    return processStation2DoctorMessage(state, message, elapsedSec, timestampIso);
+  }
   const trimmedMessage = message.trim();
   if (!trimmedMessage) {
     return {
@@ -772,7 +898,9 @@ export function processDoctorMessage(
             ? combinedPenaltyReplies.join('\n')
             : activeQuestionFact.patientReplyOnMiss?.trim() ||
               `Dạ ${voice.selfPronoun} nghe chưa rõ lắm, ${voice.doctorPronoun} trả lời lại câu hỏi vừa rồi giúp ${voice.selfPronoun} nhé?`;
-        const missCostSec = computePatientReplyTimeCostSec(missReply);
+        const missCostSec = computeStructuredReplyTimeCostSec({
+          kind: turnPenalties.length > 0 ? 'penalty' : 'out_of_script',
+        });
         const doctorSeq = state.turnSeq + 1;
         const patientSeq = state.turnSeq + 2;
         const penalizedState = applyPenaltyEvents(state.rubricState, turnPenalties);
@@ -1065,7 +1193,9 @@ export function processDoctorMessage(
           clarifyReply ??
           unexpectedFallback?.reply ??
           getVariedUnheardReply(state.osceCase, state.turnSeq);
-    const oosCostSec = computePatientReplyTimeCostSec(naturalReply);
+    const oosCostSec = computeStructuredReplyTimeCostSec({
+      kind: turnPenalties.length > 0 ? 'penalty' : 'out_of_script',
+    });
 
     const doctorTurn: SessionTurn = {
       id: makeTurnId(state.sessionId, doctorSeq),
@@ -1181,6 +1311,13 @@ export function processDoctorMessage(
     }
   }
   const hasDuplicateOutcome = allOutcomes.some((o) => o.outcome === 'duplicate');
+  // Lỡ hỏi lặp lần đầu (chưa từng lặp ở các lượt trước) -> KHÔNG trừ mood / KHÔNG trừ giờ!
+  // Từ lần lặp thứ 2 trở đi mới bắt đầu trừ.
+  const priorDuplicateTurns = state.turns.filter(
+    (t) => t.role === 'doctor' && (t.outcomes ?? []).some((o) => o.outcome === 'duplicate'),
+  ).length;
+  const duplicateOccurrence = hasDuplicateOutcome ? priorDuplicateTurns + 1 : 0;
+  const shouldPenalizeDuplicate = duplicateOccurrence >= 2;
   const skippedPermissionOrConf = allOutcomes.some(
     (o) =>
       o.outcome === 'skipped' &&
@@ -1191,7 +1328,7 @@ export function processDoctorMessage(
     doctorMessage: trimmedMessage,
     matchedFactIds,
     penalties: turnPenalties,
-    hasDuplicate: hasDuplicateOutcome,
+    hasDuplicate: shouldPenalizeDuplicate,
     outOfScript: false,
     answeredPatientQuestion: Boolean(answeredPatientQuestionId),
     skippedConfidentialityOrPermission: skippedPermissionOrConf,
@@ -1246,7 +1383,6 @@ export function processDoctorMessage(
 
   let nextTurnSeq = patientSeq;
   let patientQuestionTurn: SessionTurn | null = null;
-  let combinedReplyText = patientReply;
   const nextTurns: SessionTurn[] = [...state.turns, doctorTurn, patientTurn];
 
   if (!nextActiveQuestionId && nextPendingQuestionIds.length > 0) {
@@ -1268,12 +1404,27 @@ export function processDoctorMessage(
           patientQuestionFactId: qFact.id,
         };
         nextTurns.push(patientQuestionTurn);
-        combinedReplyText = `${patientReply}\n${qText}`;
       }
     }
   }
 
-  const replyTimeCostSec = computePatientReplyTimeCostSec(combinedReplyText);
+  const newFactIds = allOutcomes
+    .filter((o) => o.outcome !== 'duplicate' && o.outcome !== 'skipped')
+    .map((o) => o.factId);
+  const replyTimeCostSec = computeStructuredReplyTimeCostSec(
+    newFactIds.length > 0
+      ? {
+          kind: 'matched',
+          matchedFactIds: newFactIds,
+          hasPatientFollowUpQuestion: Boolean(patientQuestionTurn),
+          hasPenalty: turnPenalties.length > 0,
+        }
+      : {
+          kind: turnPenalties.length > 0 ? 'penalty' : 'duplicate',
+          duplicateOccurrence,
+          hasPatientFollowUpQuestion: Boolean(patientQuestionTurn),
+        },
+  );
   patientTurn.replyTimeCostSec = replyTimeCostSec;
 
   let nextLastSymptomTopic: 'tc1' | 'tc2' | null = state.lastSymptomTopic ?? null;
@@ -1330,11 +1481,17 @@ export function finalizeSession(
   );
   const summary = getRubricSummary(state.rubricState);
   const moodSnapshot = state.patientMood ?? getInitialPatientMood(state.osceCase);
-  const scaled = scaleScoreTo10(
-    summary.totalScore,
-    summary.maxScore,
-    moodSnapshot.scoreDelta10,
-  );
+  const hasDoctorTurns = state.turns.some((t) => t.role === 'doctor');
+  const scaled =
+    state.osceCase.station === 2 &&
+    state.osceCase.isStation2Pool === true &&
+    !hasDoctorTurns
+      ? { baseScore10: 0, moodDelta10: 0, finalScore10: 0 }
+      : scaleScoreTo10(
+          summary.totalScore,
+          summary.maxScore,
+          moodSnapshot.scoreDelta10,
+        );
   const computedReplyTimeDeducted = state.turns.reduce(
     (sum, t) => sum + (t.role === 'patient' && t.replyTimeCostSec ? t.replyTimeCostSec : 0),
     0,

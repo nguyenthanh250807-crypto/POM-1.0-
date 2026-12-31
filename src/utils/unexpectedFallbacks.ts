@@ -419,14 +419,27 @@ export function matchUnexpectedQuestionFallback(
   }
 
   // 2. Câu tiếng Anh / song ngữ (người bệnh thông thường nhờ nói tiếng Việt)
+  // Dùng Unicode boundary để tránh khớp nhầm "hi" trong "hiện", "hiểu", "hiếu", "hiểm"...
   if (
-    /\b(?:hello|hi|hey|good morning|good afternoon|how are you|what is your name|whats your name|how old are you|where do you live|symptom|pain|fever|cough|thank you|thanks|goodbye|bye|sorry|please)\b/.test(
+    /(?:^|[^\p{L}\p{N}])(?:hello|hi|hey|good morning|good afternoon|how are you|what is your name|whats your name|how old are you|where do you live|symptom|pain|fever|cough|thank you|thanks|goodbye|bye|sorry|please)(?=$|[^\p{L}\p{N}])/u.test(
       rawLower,
     )
   ) {
     return {
       category: 'english_input',
       reply: `${cap(d)} nói tiếng Việt cho ${s} dễ nghe dễ hiểu nhé!`,
+    };
+  }
+
+  // 2a. Câu cảm ơn / mời chuyển bước khám tiếp (tránh rơi vào fallback "nghe chưa rõ")
+  if (
+    /\b(?:cam\s+on|thank|moi\s+(?:em|anh|chi|bac|chu|co|ba|ban)\s+sang\s+giuong|sang\s+giuong\s+(?:de\s+)?(?:tham\s+)?kham)\b/.test(
+      norm,
+    )
+  ) {
+    return {
+      category: 'polite_closing_thanks',
+      reply: `Dạ cảm ơn ${d} nhiều ạ, ${s} sẽ phối hợp làm theo hướng dẫn của ${d} ạ.`,
     };
   }
 

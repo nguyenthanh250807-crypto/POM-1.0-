@@ -9,10 +9,11 @@ import {
   type RubricConfig,
 } from '../../types/osce';
 import {
-  computePatientReplyTimeCostSec,
+  computeStructuredReplyTimeCostSec,
   createInitialCaseState,
   exportTranscriptMarkdown,
   finalizeSession,
+  getFactReplyTimeCostSec,
   processDoctorMessage,
 } from '../caseEngine';
 import { lintOsceCase } from '../caseLinter';
@@ -260,25 +261,101 @@ describe('Trạm 1 · Ngân hàng 16 tình huống, Ẩn/trừ giờ & Script đ
     }
   });
 
-  it('computePatientReplyTimeCostSec trừ đúng 5–10s theo độ dài câu trả lời BN', () => {
-    expect(computePatientReplyTimeCostSec('')).toBe(0);
-    const shortCost = computePatientReplyTimeCostSec('Chào bạn ạ!');
-    const midCost = computePatientReplyTimeCostSec('a'.repeat(145));
-    const longCost = computePatientReplyTimeCostSec('a'.repeat(320));
-    expect(shortCost).toBe(5);
-    expect(midCost).toBeGreaterThan(shortCost);
-    expect(midCost).toBeLessThan(longCost);
-    expect(longCost).toBe(10);
+  it('thời gian BN trả lời trừ nhẹ cố định theo phần khai thác & miễn trừ lần hỏi lặp thứ 1 (từ lần 2 mới trừ)', () => {
+    // Trạm 1: cố định nhẹ nhàng (1–3s/mục, trần 6s/lượt)
+    expect(getFactReplyTimeCostSec('b1a_chao_hoi')).toBe(1);
+    expect(getFactReplyTimeCostSec('b2a_xin_phep')).toBe(1);
+    expect(getFactReplyTimeCostSec('b2b_bao_mat')).toBe(1);
+    expect(getFactReplyTimeCostSec('b3a_ten')).toBe(1);
+    expect(getFactReplyTimeCostSec('b4_ly_do')).toBe(2);
+    expect(getFactReplyTimeCostSec('tc1_dau_bung_thoi_gian')).toBe(2);
+    expect(getFactReplyTimeCostSec('tc1_dau_bung_muc_do')).toBe(3);
+    expect(getFactReplyTimeCostSec('flex_xu_tri')).toBe(3);
+    expect(getFactReplyTimeCostSec('tiensu_ban_than')).toBe(3);
+    expect(getFactReplyTimeCostSec('b_tom_tat_cls')).toBe(2);
+
+    // Trạm 2: cố định nhẹ nhàng (1–3s/mục)
+    expect(getFactReplyTimeCostSec('s2_chao_hoi')).toBe(1);
+    expect(getFactReplyTimeCostSec('s2_dong_cam')).toBe(2);
+    expect(getFactReplyTimeCostSec('s2_thong_bao_chan_doan')).toBe(3);
+    expect(getFactReplyTimeCostSec('s2_twist_q1')).toBe(2);
+
+    // Cộng dồn hợp lý, trần 6s, miễn trừ lần lặp 1 (0s) và trừ từ lần lặp 2 (2s)
+    expect(computeStructuredReplyTimeCostSec({ kind: 'matched', matchedFactIds: ['b2a_xin_phep', 'b2b_bao_mat'] })).toBe(2);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'matched', matchedFactIds: ['b3b_tuoi', 'b3d_dia_chi'] })).toBe(2);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'matched', matchedFactIds: ['b3a_ten'] })).toBe(1);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'matched', matchedFactIds: ['b3a_ten'], hasPatientFollowUpQuestion: true })).toBe(3);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'matched', matchedFactIds: ['tc1_dau_bung_muc_do', 'tc2_non_tinh_chat_muc_do', 'flex_xu_tri'] })).toBe(6);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'duplicate', duplicateOccurrence: 1 })).toBe(0);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'duplicate', duplicateOccurrence: 2 })).toBe(2);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'partial' })).toBe(1);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'meta' })).toBe(0);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'out_of_script' })).toBe(1);
+    expect(computeStructuredReplyTimeCostSec({ kind: 'penalty' })).toBe(2);
+
+    // Kiểm tra thực tế qua nhiều ca: cùng hỏi tên luôn trừ ĐÚNG 1s
+    const costsForName = pool.slice(0, 5).map((c) => {
+      const r = processDoctorMessage(
+        createInitialCaseState(c, RUBRIC),
+        'Cho tôi hỏi họ tên đầy đủ của bạn là gì?',
+        10,
+      );
+      expect(r.matches.map((m) => m.factId)).toContain('b3a_ten');
+      expect(r.patientTurn?.replyTimeCostSec).toBe(r.replyTimeCostSec);
+      return r.replyTimeCostSec;
+    });
+    expect(new Set(costsForName)).toEqual(new Set([1]));
 
     const c = pool[0];
-    const res = processDoctorMessage(
-      createInitialCaseState(c, RUBRIC),
+    let s = createInitialCaseState(c, RUBRIC);
+    const twoItemRes = processDoctorMessage(
+      s,
       'Chào bạn, mình là sinh viên y phụ trách khám hôm nay.',
       8,
     );
-    expect(res.replyTimeCostSec).toBeGreaterThanOrEqual(5);
-    expect(res.replyTimeCostSec).toBeLessThanOrEqual(10);
-    expect(res.patientTurn?.replyTimeCostSec).toBe(res.replyTimeCostSec);
+    expect(twoItemRes.replyTimeCostSec).toBe(2);
+    expect(twoItemRes.patientTurn?.replyTimeCostSec).toBe(2);
+    s = twoItemRes.nextState;
+    const moodAfterFirst = s.patientMood.comfortScore;
+
+    // Lỡ hỏi lặp LẦN 1 -> KHÔNG trừ giây (0s) và KHÔNG trừ comfortScore
+    const dup1 = processDoctorMessage(s, 'Chào bạn, mình là sinh viên y phụ trách khám hôm nay.', 15);
+    expect(dup1.replyTimeCostSec).toBe(0);
+    expect(dup1.nextState.patientMood.comfortScore).toBeGreaterThanOrEqual(moodAfterFirst);
+    s = dup1.nextState;
+
+    // Hỏi lặp LẦN 2 -> BẮT ĐẦU trừ 2s
+    const dup2 = processDoctorMessage(s, 'Chào bạn, mình là sinh viên y phụ trách khám hôm nay.', 22);
+    expect(dup2.replyTimeCostSec).toBe(2);
+  });
+
+  it('hồi quy s1_dau_nguc_b: nhận diện "đang làm gì", "thời gian xuất hiện của ho" & KHÔNG báo nhầm tiếng Anh với chữ "hiện"', () => {
+    const chestCase = pool.find((x) => x.caseId === 's1_dau_nguc_b')!;
+    let state = createInitialCaseState(chestCase, RUBRIC);
+
+    const r1 = processDoctorMessage(state, 'hiện anh đang làm gì ạ', 15);
+    state = r1.nextState;
+    expect(r1.matches.map((m) => m.factId)).toContain('b3c_nghe_nghiep');
+    expect(r1.patientReply).not.toMatch(/nói tiếng Việt/i);
+
+    const r2 = processDoctorMessage(state, 'anh có nhớ thời gian xuất hiện của ho không ạ', 30);
+    state = r2.nextState;
+    expect(r2.matches.map((m) => m.factId)).toContain('tc2_ho_thoi_gian');
+
+    const r3 = processDoctorMessage(
+      createInitialCaseState(chestCase, RUBRIC),
+      'thời điểm xuất hiện của triệu chứng ho',
+      30,
+    );
+    expect(r3.matches.map((m) => m.factId)).toContain('tc2_ho_thoi_gian');
+    expect(r3.patientReply).not.toMatch(/nói tiếng Việt/i);
+
+    const r4 = processDoctorMessage(
+      createInitialCaseState(chestCase, RUBRIC),
+      'hiện tại bác thấy trong người sao ạ',
+      10,
+    );
+    expect(r4.patientReply).not.toMatch(/nói tiếng Việt/i);
   });
 
   it('evaluateStation1Session & evaluateDoctorTurnQuality hoạt động đúng và lưu Bản nháp vào báo cáo', () => {
@@ -320,7 +397,7 @@ describe('Trạm 1 · Ngân hàng 16 tình huống, Ẩn/trừ giờ & Script đ
     });
     expect(finalized.record.mode).toBe('exam');
     expect(finalized.record.scratchpadText).toContain('Tên Yến');
-    expect(finalized.record.replyTimeDeductedSec).toBeGreaterThanOrEqual(30);
+    expect(finalized.record.replyTimeDeductedSec).toBeGreaterThanOrEqual(8);
 
     const report = evaluateStation1Session(finalized.record, c);
     // Lặp lại câu chào + giới thiệu trúng cả b1a_chao_hoi và b1b_gioi_thieu_nvyt -> 2 mục lặp

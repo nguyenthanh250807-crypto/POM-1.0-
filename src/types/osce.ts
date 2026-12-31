@@ -149,15 +149,15 @@ export const STATION_META: Record<StationNumber, StationMeta> = {
     station: 2,
     label: 'Trạm 2 · Cung cấp thông tin',
     description:
-      'Kỹ năng cung cấp thông tin cho bệnh nhân (chờ yêu cầu chi tiết Trạm 2; hiện giữ kịch bản test kỹ thuật cũ).',
-    hasOfficialTemplate: false,
+      'Kỹ năng cung cấp thông tin & trả kết quả cho bệnh nhân/người nhà qua 5 tình huống thi chính thức (TH2, TH4, TH5, TH7, TH10): đồng cảm, thông báo chẩn đoán dễ hiểu, hướng điều trị, Q&A 2 chiều (x2 điểm), Teach-back và kết thúc đúng hướng xử trí.',
+    hasOfficialTemplate: true,
   },
   3: {
     station: 3,
     label: 'Trạm 3 · Tính chuyên nghiệp',
     description:
-      'Kỹ năng tính chuyên nghiệp trong y khoa (chờ yêu cầu chi tiết & tình huống Trạm 3 chính thức).',
-    hasOfficialTemplate: false,
+      'Đọc tình huống liền mạch kèm danh sách câu hỏi riêng, trình bày tự do (không bắt buộc thứ tự, nói nhầm được phép nói lại). Giám khảo theo dõi và tạo áp lực thời gian khi cần.',
+    hasOfficialTemplate: true,
   },
 };
 
@@ -246,6 +246,12 @@ export interface OsceCase {
   caseVariant?: 'A' | 'B';
   /** True nếu thuộc ngân hàng 16 tình huống thi ngẫu nhiên Trạm 1 */
   isPool16?: boolean;
+  /** Mã tình huống chính thức Trạm 2 (TH2, TH4, TH5, TH7, TH10) */
+  station2Code?: 'TH2' | 'TH4' | 'TH5' | 'TH7' | 'TH10';
+  /** True nếu thuộc bộ 5 tình huống thi chính thức Trạm 2 */
+  isStation2Pool?: boolean;
+  /** Đề bài tình huống lâm sàng gốc hiển thị cho BS đọc trước/trong khi tư vấn (Trạm 2) */
+  clinicalVignette?: string;
   patientProfile: {
     displayName: string;
     openingLine: string;
@@ -267,7 +273,7 @@ export interface RubricConfig {
   hintsEnabled: boolean;
   /** Mặc định TẮT (ẩn đồng hồ 06:00 khi thi thực tế, vẫn tự động tắt ở phút thứ 6) */
   showTimer?: boolean;
-  /** Mặc định BẬT (mỗi lần bệnh nhân trả lời sẽ trừ 5–10 giây theo độ dài câu trả lời) */
+  /** Mặc định BẬT (mỗi lần bệnh nhân trả lời trừ giây cố định theo phần khai thác; giám khảo: 0s) */
   deductTimeOnPatientReply?: boolean;
 }
 
@@ -289,7 +295,7 @@ export interface SessionTurn {
   text: string;
   matchedFactIds?: string[];
   outOfScript?: boolean;
-  /** Số giây trừ thêm cho lượt trả lời của bệnh nhân (5–10 giây tùy độ dài) */
+  /** Số giây trừ thêm cho lượt trả lời của bệnh nhân (cố định theo phần khai thác; 0 cho giám khảo) */
   replyTimeCostSec?: number;
   /** True nếu lượt này là câu Bệnh nhân chủ động hỏi lại Bác sĩ */
   isPatientQuestion?: boolean;
