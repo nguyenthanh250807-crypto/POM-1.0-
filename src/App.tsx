@@ -703,15 +703,6 @@ export default function App() {
             onChange={handleImportCaseFile}
             className="hidden"
           />
-          <button
-            type="button"
-            onClick={() => setCircuitModalOpen(true)}
-            title="Chạy liên hoàn 3 trạm"
-            className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
-          >
-            <Timer className="h-3.5 w-3.5" />
-            <span>Chuỗi 3 trạm</span>
-          </button>
           {activeCase && !panelOpen ? (
             <button
               type="button"
@@ -772,6 +763,15 @@ export default function App() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setCircuitModalOpen(true)}
+              title="Chạy liên hoàn 3 trạm"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+            >
+              <Timer className="h-3.5 w-3.5" />
+              <span>Chuỗi 3 trạm</span>
+            </button>
           </div>
         </nav>
       ) : null}
@@ -1077,19 +1077,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Weak Spots Summary Card across completed sessions (thu gọn mặc định) */}
-            <WeakSpotsSummaryCard
-              sessions={store.sessions}
-              casesById={casesById}
-              hideWhenEmpty
-              defaultExpanded={false}
-              onClearHistory={handleClearAllSessions}
-              onSelectCase={(cid) => {
-                const found = casesById.get(cid);
-                if (found) startCaseSession(found);
-              }}
-            />
-
             {/* Station Cases */}
             {selectedStation === 1 ? (
               <div className="space-y-4">
@@ -1317,33 +1304,37 @@ export default function App() {
                                 <Play className="h-3.5 w-3.5" />
                                 Vào học Ca {c.caseVariant ?? ''}
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => setLinterCase(c)}
-                                title="Kiểm tra lỗi bảng kiểm & Dry-run matcher"
-                                className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-emerald-300 hover:border-emerald-400/50"
-                              >
-                                <ShieldCheck className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingCase(c);
-                                  setBuilderOpen(true);
-                                }}
-                                title="Chỉnh sửa ca bệnh / bảng kiểm"
-                                className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-slate-300 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => downloadJson(`${c.caseId}.json`, c)}
-                                title="Xuất JSON"
-                                className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-slate-300 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
-                              >
-                                <Download className="h-3.5 w-3.5" />
-                              </button>
+                              {import.meta.env.DEV ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setLinterCase(c)}
+                                    title="Kiểm tra lỗi bảng kiểm & Dry-run matcher"
+                                    className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-emerald-300 hover:border-emerald-400/50"
+                                  >
+                                    <ShieldCheck className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingCase(c);
+                                      setBuilderOpen(true);
+                                    }}
+                                    title="Chỉnh sửa ca bệnh / bảng kiểm"
+                                    className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-slate-300 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
+                                  >
+                                    <Edit3 className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadJson(`${c.caseId}.json`, c)}
+                                    title="Xuất JSON"
+                                    className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-slate-300 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
+                                  >
+                                    <Download className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              ) : null}
                               {isCustom ? (
                                 <button
                                   type="button"
@@ -1369,7 +1360,7 @@ export default function App() {
                           className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-slate-300 hover:text-slate-100"
                         >
                           <span>
-                            Tình huống ghép 2 triệu chứng / tùy chỉnh ({legacyStation1Cases.length} ca — không nằm trong bốc ngẫu nhiên 1/16)
+                            Ca luyện tập bổ sung ngoài bộ 16 ca chính thức ({legacyStation1Cases.length} ca cũ — không vào phần thi ngẫu nhiên 1/16)
                           </span>
                           {showLegacyDualCases ? (
                             <ChevronUp className="h-4 w-4" aria-hidden="true" />
@@ -1401,13 +1392,15 @@ export default function App() {
                                       <Play className="h-3 w-3" />
                                       Luyện ca này
                                     </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => downloadJson(`${c.caseId}.json`, c)}
-                                      className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:border-[#7DD1FF]/50"
-                                    >
-                                      <Download className="h-3 w-3" />
-                                    </button>
+                                    {import.meta.env.DEV ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => downloadJson(`${c.caseId}.json`, c)}
+                                        className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:border-[#7DD1FF]/50"
+                                      >
+                                        <Download className="h-3 w-3" />
+                                      </button>
+                                    ) : null}
                                     {isCustom ? (
                                       <button
                                         type="button"
@@ -1769,33 +1762,37 @@ export default function App() {
                           <Play className="h-3.5 w-3.5" />
                           Vào trạm
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setLinterCase(c)}
-                          title="Kiểm tra lỗi bảng kiểm & Dry-run matcher"
-                          className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-emerald-300 hover:border-emerald-400/50"
-                        >
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingCase(c);
-                            setBuilderOpen(true);
-                          }}
-                          title="Chỉnh sửa ca bệnh / bảng kiểm"
-                          className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-slate-300 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => downloadJson(`${c.caseId}.json`, c)}
-                          title="Xuất JSON"
-                          className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-slate-300 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                        </button>
+                        {import.meta.env.DEV ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setLinterCase(c)}
+                              title="Kiểm tra lỗi bảng kiểm & Dry-run matcher"
+                              className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-emerald-300 hover:border-emerald-400/50"
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCase(c);
+                                setBuilderOpen(true);
+                              }}
+                              title="Chỉnh sửa ca bệnh / bảng kiểm"
+                              className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-slate-300 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadJson(`${c.caseId}.json`, c)}
+                              title="Xuất JSON"
+                              className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#0b0f17] p-2 text-slate-300 hover:border-[#7DD1FF]/50 hover:text-[#7DD1FF]"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        ) : null}
                         {isCustom ? (
                           <button
                             type="button"
@@ -1851,6 +1848,19 @@ export default function App() {
                 </div>
               </div>
             )}
+
+            {/* Weak Spots Summary Card moved near bottom (thu gọn mặc định) */}
+            <WeakSpotsSummaryCard
+              sessions={store.sessions}
+              casesById={casesById}
+              hideWhenEmpty
+              defaultExpanded={false}
+              onClearHistory={handleClearAllSessions}
+              onSelectCase={(cid) => {
+                const found = casesById.get(cid);
+                if (found) startCaseSession(found);
+              }}
+            />
 
             {/* Recent completed sessions (xem lại & xóa) */}
             {store.sessions.length > 0 ? (
